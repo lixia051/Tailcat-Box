@@ -28,6 +28,7 @@ type UpdateState struct {
 	DownloadedPath string
 	Status         string
 	Error          string
+	RetryAt        time.Time
 }
 
 type updateRecord struct {
@@ -40,6 +41,7 @@ type updateRecord struct {
 	DownloadedPath string `json:"DownloadedPath,omitempty"`
 	Status         string `json:"Status,omitempty"`
 	Error          string `json:"Error,omitempty"`
+	RetryAt        string `json:"RetryAt,omitempty"`
 }
 
 type fileRecord struct {
@@ -102,6 +104,11 @@ func Load(dir string) (*Store, error) {
 			DownloadedPath: rec.Update.DownloadedPath,
 			Status:         rec.Update.Status,
 			Error:          rec.Update.Error,
+		}
+		if rec.Update.RetryAt != "" {
+			if parsed, err := time.Parse(time.RFC3339, rec.Update.RetryAt); err == nil {
+				s.update.RetryAt = parsed
+			}
 		}
 	}
 	return s, nil
@@ -254,6 +261,9 @@ func (st UpdateState) record() *updateRecord {
 		DownloadedPath: st.DownloadedPath,
 		Status:         st.Status,
 		Error:          st.Error,
+	}
+	if !st.RetryAt.IsZero() {
+		rec.RetryAt = st.RetryAt.UTC().Format(time.RFC3339)
 	}
 	if *rec == (updateRecord{}) {
 		return nil

@@ -7,8 +7,10 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestCheckReleaseFeed(t *testing.T) {
@@ -173,6 +175,32 @@ func TestCheckReleaseFeed(t *testing.T) {
 				t.Fatalf("notes=%q", got.Notes)
 			}
 		})
+	}
+}
+
+func TestRateLimitCarriesReset(t *testing.T) {
+	t.Parallel()
+	reset := time.Now().Add(90 * time.Minute).Unix()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-RateLimit-Remaining", "0")
+		w.Header().Set("X-RateLimit-Reset", strconv.FormatInt(reset, 10))
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"message":"API rate limit exceeded"}`))
+	}))
+	defer srv.Close()
+	c := New(Config{
+		CurrentVersion: "0.1.0",
+		LatestURL:      srv.URL,
+		HTTPClient:     srv.Client(),
+		GOOS:           "windows",
+		GOARCH:         "amd64",
+	})
+	got := c.Check(context.Background())
+	if got.Status != StatusError || got.Error != ErrRateLimit {
+		t.Fatalf("%+v", got)
+	}
+	if got.RetryAt.Unix() != reset {
+		t.Fatalf("reset=%d want %d", got.RetryAt.Unix(), reset)
 	}
 }
 

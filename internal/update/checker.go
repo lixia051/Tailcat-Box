@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -79,6 +80,9 @@ type Result struct {
 	Status         string
 	Error          string
 	Platform       string
+	// RetryAt is the GitHub X-RateLimit-Reset time when Error is ErrRateLimit.
+	// The zero time means the response did not carry a usable reset.
+	RetryAt time.Time
 }
 
 // Checker talks to GitHub Releases.
@@ -131,6 +135,10 @@ func (c *Checker) Check(ctx context.Context) Result {
 	rel, err := c.fetchSelected(ctx)
 	if err != nil {
 		base.Error = errorCode(err)
+		var limited *rateLimitError
+		if errors.As(err, &limited) {
+			base.RetryAt = limited.reset
+		}
 		return base
 	}
 	latest, err := ParseVersion(rel.TagName)
@@ -298,7 +306,7 @@ func (c *Checker) getJSON(ctx context.Context, rawURL string) ([]byte, error) {
 		return nil, errNetworkSentinel
 	}
 	if rateLimited(resp, body) {
-		return nil, errRateSentinel
+		return nil, &rateLimitError{reset: parseRateReset(resp)}
 	}
 	if resp.StatusCode == http.StatusNotFound {
 		return nil, errParseSentinel
@@ -334,6 +342,26 @@ var (
 	errRateSentinel    = errors.New("rate_limit")
 	errParseSentinel   = errors.New("parse")
 )
+
+type rateLimitError struct {
+	reset time.Time
+}
+
+func (e *rateLimitError) Error() string { return errRateSentinel.Error() }
+
+func (e *rateLimitError) Unwrap() error { return errRateSentinel }
+
+func parseRateReset(resp *http.Response) time.Time {
+	raw := strings.TrimSpace(resp.Header.Get("X-RateLimit-Reset"))
+	if raw == "" {
+		return time.Time{}
+	}
+	sec, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || sec <= 0 {
+		return time.Time{}
+	}
+	return time.Unix(sec, 0).UTC()
+}
 
 func errorCode(err error) string {
 	switch {

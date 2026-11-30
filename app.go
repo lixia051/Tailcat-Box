@@ -355,6 +355,9 @@ func (a *App) maybeRecordDailyUpdateCheck() {
 	if cached.LastChecked != "" || cached.UpdateAvailable {
 		a.emitUpdate(cached)
 	}
+	if updateCooling(a.settings.UpdateState(), time.Now()) {
+		return
+	}
 	_, last := a.settings.Snapshot()
 	if !last.IsZero() && time.Since(last) < updateCheckInterval {
 		return
@@ -1688,6 +1691,9 @@ func (a *App) CheckForUpdate() (UpdateStatus, error) {
 	if a.settings == nil {
 		return UpdateStatus{}, fmt.Errorf("settings store is not available")
 	}
+	if updateCooling(a.settings.UpdateState(), time.Now()) {
+		return composeUpdateStatus(a.settings.UpdateState(), appinfo.ClientVersion(), goruntime.GOOS), nil
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	result := a.checkerLocked().Check(ctx)
@@ -1890,14 +1896,44 @@ func (a *App) emitProgress(progress UpdateProgress) {
 	runtime.EventsEmit(a.ctx, updateProgressEventName, progress)
 }
 
+func updateCooling(st settings.UpdateState, now time.Time) bool {
+	return !st.RetryAt.IsZero() && now.Before(st.RetryAt)
+}
+
+func updateSucceeded(st settings.UpdateState) bool {
+	switch st.Status {
+	case update.StatusUpToDate, update.StatusAvailable, update.StatusDownloaded, update.StatusUnsupported:
+		return true
+	default:
+		return false
+	}
+}
+
 func foldUpdateResult(prev settings.UpdateState, result update.Result, now time.Time) settings.UpdateState {
 	next := prev
-	next.CheckedAt = now.UTC()
 	if result.Status == update.StatusError {
+		if result.Error == update.ErrRateLimit {
+			reset := result.RetryAt
+			if !reset.After(now) {
+				reset = now.Add(time.Hour)
+			}
+			next.RetryAt = reset.UTC()
+			if !updateSucceeded(prev) {
+				next.Status = update.StatusError
+				next.Error = result.Error
+			}
+			return next
+		}
+		next.CheckedAt = now.UTC()
+		if updateSucceeded(prev) {
+			return next
+		}
 		next.Status = update.StatusError
 		next.Error = result.Error
 		return next
 	}
+	next.CheckedAt = now.UTC()
+	next.RetryAt = time.Time{}
 	next.Status = result.Status
 	next.Error = result.Error
 	next.LatestTag = result.LatestTag
