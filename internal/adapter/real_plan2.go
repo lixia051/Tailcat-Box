@@ -144,14 +144,22 @@ func (r *Real) runPortServe(ctx context.Context, sessionID string, run *serveRun
 }
 
 func (r *Real) StartForward(ctx context.Context, sessionID string, serverAddr string, mappings []PortMapping, openBrowser bool) (<-chan Event, error) {
-	return r.startForward(ctx, sessionID, serverAddr, mappings, openBrowser)
+	return r.startForward(ctx, sessionID, serverAddr, mappings, openBrowser, dialMapping)
+}
+
+// StartReconnectingForward re-registers the client if a peer restarts and loses
+// its list of connected peers. It serves a single loopback port.
+func (r *Real) StartReconnectingForward(ctx context.Context, sessionID, serverAddr string, mapping PortMapping) (<-chan Event, error) {
+	return r.startForward(ctx, sessionID, serverAddr, []PortMapping{mapping}, false, dialMappingWithReconnect)
 }
 
 func (r *Real) StartBrowse(ctx context.Context, sessionID string, serverAddr string) (<-chan Event, error) {
-	return r.startForward(ctx, sessionID, serverAddr, []PortMapping{{LocalPort: 0, RemotePort: 80}}, true)
+	return r.StartForward(ctx, sessionID, serverAddr, []PortMapping{{LocalPort: 0, RemotePort: 80}}, true)
 }
 
-func (r *Real) startForward(ctx context.Context, sessionID string, serverAddr string, mappings []PortMapping, openBrowser bool) (<-chan Event, error) {
+type mappingDialer func(context.Context, *tailcat.Client, PortMapping) (net.Conn, error)
+
+func (r *Real) startForward(ctx context.Context, sessionID string, serverAddr string, mappings []PortMapping, openBrowser bool, dial mappingDialer) (<-chan Event, error) {
 	if strings.TrimSpace(serverAddr) == "" {
 		return nil, fmt.Errorf("address is required")
 	}
@@ -205,7 +213,7 @@ func (r *Real) startForward(ctx context.Context, sessionID string, serverAddr st
 			}
 			run.listeners = append(run.listeners, ln)
 			addrs = append(addrs, ln.Addr().String())
-			go r.serveForwardListener(ctx, cl, ln, mapping)
+			go serveForwardListener(ctx, cl, ln, mapping, dial)
 		}
 
 		readyAddr := strings.Join(addrs, ", ")
@@ -237,7 +245,7 @@ func (r *Real) startForward(ctx context.Context, sessionID string, serverAddr st
 	return ch, nil
 }
 
-func (r *Real) serveForwardListener(ctx context.Context, cl *tailcat.Client, ln net.Listener, mapping PortMapping) {
+func serveForwardListener(ctx context.Context, cl *tailcat.Client, ln net.Listener, mapping PortMapping, dial mappingDialer) {
 	for {
 		conn, err := ln.Accept()
 		if err != nil {
@@ -245,13 +253,30 @@ func (r *Real) serveForwardListener(ctx context.Context, cl *tailcat.Client, ln 
 		}
 		go func(c net.Conn) {
 			defer c.Close()
-			remote, err := dialMapping(ctx, cl, mapping)
+			remote, err := dial(ctx, cl, mapping)
 			if err != nil {
 				return
 			}
 			tailcat.ProxyConns(c, remote)
 		}(conn)
 	}
+}
+
+func dialMappingWithReconnect(ctx context.Context, cl *tailcat.Client, mapping PortMapping) (net.Conn, error) {
+	first, cancel := context.WithTimeout(ctx, 10*time.Second)
+	conn, err := dialMapping(first, cl, mapping)
+	cancel()
+	if err == nil || ctx.Err() != nil {
+		return conn, err
+	}
+	retry, cancel := context.WithTimeout(ctx, 13*time.Second)
+	defer cancel()
+	// Tailcat dials normally skip the handshake once a client is up. Ping
+	// re-registers the existing WireGuard peer with the restarted server.
+	if _, err := cl.Ping(retry); err != nil {
+		return nil, err
+	}
+	return dialMapping(retry, cl, mapping)
 }
 
 func dialMapping(ctx context.Context, cl *tailcat.Client, m PortMapping) (net.Conn, error) {

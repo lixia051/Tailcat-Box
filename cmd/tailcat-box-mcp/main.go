@@ -135,9 +135,9 @@ func forward(ctx context.Context, args []string) error {
 	if _, err := ad.ParseAddr(address); err != nil {
 		return fmt.Errorf("address file must contain a valid Tailcat address")
 	}
-	events, err := ad.StartForward(ctx, "mcp", address, []adapter.PortMapping{{
+	events, err := ad.StartReconnectingForward(ctx, "mcp", address, adapter.PortMapping{
 		LocalPort: uint16(*localPort), RemotePort: uint16(*remotePort),
-	}}, false)
+	})
 	if err != nil {
 		return err
 	}
