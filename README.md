@@ -133,6 +133,8 @@ Linux builds require glibc 2.39 or later (Ubuntu 24.04+, Debian 13+, Fedora 40+)
 
 ## Documentation
 
+* [Headless MCP endpoint](docs/mcp.md): expose read-only tools on a Tailcat peer and connect Magpie or Codex.
+
 - [User guide](docs/usage.md): features in detail, configuration, data locations, troubleshooting, and Linux notes
 - [FAQ](docs/faq.md): rooms, temporary addresses, nicknames, and remarks
 - [Release notes](docs/releases/): changes in each version

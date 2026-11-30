@@ -133,6 +133,8 @@ Linux 版需要 glibc 2.39 及以上（Ubuntu 24.04+、Debian 13+、Fedora 40+�
 
 ## 文档
 
+* [无界面 MCP 端点](docs/mcp.md)可通过 Tailcat 向 Magpie 或 Codex 提供远端只读工具。
+
 - [使用指南](docs/usage.zh-CN.md)：功能详解、配置、数据目录、故障排查和 Linux 说明
 - [常见问题](docs/faq.zh-CN.md)：房间、临时地址、昵称和备注
 - [发布说明](docs/releases/)：各版本的更新内容
