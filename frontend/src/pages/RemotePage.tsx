@@ -51,7 +51,7 @@ import {
   type RemoteDevice,
   type RemoteHistoryItem,
 } from "../lib/remoteDevices";
-import { createKey, listKeys, onTailcatEvent, type KeyInfo } from "../lib/wails";
+import { captureDesk, createKey, listKeys, onTailcatEvent, type KeyInfo } from "../lib/wails";
 import { resolveKeyName } from "../lib/defaultKeyName";
 
 const REMOTE_POINTS: MessageKey[] = ["remotePoint1", "remotePoint2", "remotePoint3", "remotePoint4", "remotePoint5"];
@@ -63,6 +63,7 @@ const KNOWN_ERRORS: Record<string, MessageKey> = {
   "Could not reach the other computer.": "remoteUnreachable",
   "Screen sharing was denied.": "remoteScreenFailed",
   "Screen sharing is unavailable on this system.": "remoteScreenFailed",
+  "Screen recording permission is not granted.": "remoteScreenPermission",
   "Choose a server key.": "remoteKeyNeed",
   "That key is already listening in a chat room.": "tunnelKeyInUseRoom",
   "That key is already listening on a port serve.": "tunnelKeyInUsePort",
@@ -154,7 +155,7 @@ export default function RemotePage({
 
   function media(): RemoteMedia {
     if (!mediaRef.current) {
-      mediaRef.current = createRemoteMedia(sendRemoteSignal, setStream, setQuality);
+      mediaRef.current = createRemoteMedia(sendRemoteSignal, setStream, setQuality, captureDesk);
     }
     return mediaRef.current;
   }

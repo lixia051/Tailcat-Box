@@ -1,4 +1,4 @@
-import { callUnsupportedError, iceServers, screenDeniedError, screenUnavailableError } from "./liveCall";
+import { callUnsupportedError, iceServers, screenUnavailableError } from "./liveCall";
 
 export type VideoBox = { left: number; top: number; width: number; height: number };
 
@@ -94,15 +94,27 @@ export function createRemoteMedia(
   send: (meta: string) => Promise<void>,
   onStream: (stream: MediaStream | null) => void,
   onQuality?: (quality: RemoteQuality) => void,
+  captureDesk?: (width: number, height: number) => Promise<string>,
 ): RemoteMedia {
   let pc: RTCPeerConnection | null = null;
   let local: MediaStream | null = null;
+  let deskGen = 0;
+  let deskTimer = 0;
+  let deskCanvas: HTMLCanvasElement | null = null;
+  let deskCtx: CanvasRenderingContext2D | null = null;
   let link: RemoteLink = "";
   let quality: RemoteQuality | null = null;
   let goodStreak = 0;
   let statsTimer = 0;
 
   function close(): void {
+    deskGen += 1;
+    if (deskTimer) {
+      window.clearInterval(deskTimer);
+      deskTimer = 0;
+    }
+    deskCanvas = null;
+    deskCtx = null;
     local?.getTracks().forEach((track) => track.stop());
     local = null;
     pc?.close();
@@ -116,7 +128,47 @@ export function createRemoteMedia(
     onStream(null);
   }
 
+  function scheduleDesk(gen: number, fps: number): void {
+    if (deskTimer) {
+      window.clearInterval(deskTimer);
+    }
+    const wait = Math.max(50, Math.round(1000 / Math.max(1, fps)));
+    deskTimer = window.setInterval(() => {
+      void drawDesk(gen).catch(() => undefined);
+    }, wait);
+  }
+
+  async function drawDesk(gen: number): Promise<void> {
+    if (gen !== deskGen || !deskCanvas || !deskCtx || !captureDesk) {
+      return;
+    }
+    const size = quality ?? QUALITY["720p"];
+    if (deskCanvas.width !== size.width || deskCanvas.height !== size.height) {
+      deskCanvas.width = size.width;
+      deskCanvas.height = size.height;
+    }
+    const b64 = await captureDesk(deskCanvas.width, deskCanvas.height);
+    if (gen !== deskGen || !deskCtx || !deskCanvas) {
+      return;
+    }
+    if (!b64) {
+      throw new Error(screenUnavailableError);
+    }
+    const img = new Image();
+    img.src = `data:image/jpeg;base64,${b64}`;
+    if (typeof img.decode === "function") {
+      await img.decode();
+    }
+    if (gen !== deskGen || !deskCtx || !deskCanvas) {
+      return;
+    }
+    deskCtx.drawImage(img, 0, 0, deskCanvas.width, deskCanvas.height);
+  }
+
   async function applyQuality(next: RemoteQuality): Promise<void> {
+    if (deskCanvas) {
+      scheduleDesk(deskGen, next.frameRate);
+    }
     const track = local?.getVideoTracks()[0];
     if (track && typeof track.applyConstraints === "function") {
       try {
@@ -244,23 +296,31 @@ export function createRemoteMedia(
     },
     async share() {
       close();
-      const media = navigator.mediaDevices;
-      if (!media || typeof media.getDisplayMedia !== "function") {
+      if (!captureDesk) {
         throw new Error(screenUnavailableError);
       }
-      try {
-        local = await media.getDisplayMedia({ video: { displaySurface: "monitor" } as MediaTrackConstraints, audio: false });
-      } catch (err) {
-        const name = err instanceof Error ? err.name : "";
-        if (name === "NotAllowedError" || name === "AbortError") {
-          throw new Error(screenDeniedError);
-        }
-        try {
-          local = await media.getDisplayMedia({ video: true, audio: false });
-        } catch {
-          throw new Error(screenDeniedError);
-        }
+      const canvas = document.createElement("canvas");
+      const ctx = canvas.getContext("2d");
+      if (!ctx || typeof canvas.captureStream !== "function") {
+        throw new Error(screenUnavailableError);
       }
+      const initial = QUALITY["720p"];
+      canvas.width = initial.width;
+      canvas.height = initial.height;
+      deskCanvas = canvas;
+      deskCtx = ctx;
+      const gen = ++deskGen;
+      try {
+        await drawDesk(gen);
+      } catch (err) {
+        close();
+        throw err;
+      }
+      if (gen !== deskGen || !deskCanvas) {
+        return;
+      }
+      local = deskCanvas.captureStream(initial.frameRate);
+      scheduleDesk(gen, initial.frameRate);
       const conn = peer();
       local.getTracks().forEach((track) => conn.addTrack(track, local as MediaStream));
       consider({ path: link });

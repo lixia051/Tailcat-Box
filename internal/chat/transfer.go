@@ -244,6 +244,7 @@ func (s *Service) enqueue(job *fileJob, keepID bool) (string, error) {
 	if s.sending {
 		replaced := ""
 		if s.queued != nil {
+			RemovePasteFile(s.queued.path)
 			replaced = "replaced"
 		}
 		s.queued = job
@@ -279,6 +280,7 @@ func (s *Service) pump(ctx context.Context, job *fileJob) {
 }
 
 func (s *Service) runJob(ctx context.Context, job *fileJob) {
+	defer RemovePasteFile(job.path)
 	if !job.ready {
 		sum, size, err := hashFile(job.path)
 		if err != nil {

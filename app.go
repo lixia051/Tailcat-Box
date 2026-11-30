@@ -21,6 +21,7 @@ import (
 	"github.com/mushroom11s/tailcat-box/internal/autostart"
 	"github.com/mushroom11s/tailcat-box/internal/chat"
 	"github.com/mushroom11s/tailcat-box/internal/derpscan"
+	"github.com/mushroom11s/tailcat-box/internal/deskcap"
 	"github.com/mushroom11s/tailcat-box/internal/hotkey"
 	"github.com/mushroom11s/tailcat-box/internal/linuxwebview"
 	"github.com/mushroom11s/tailcat-box/internal/miao"
@@ -853,6 +854,55 @@ func (a *App) SendChatText(roomID string, body string, burn bool, ttlSec int) er
 
 func (a *App) SendChatFile(roomID string, path string, burn bool, ttlSec int) (string, error) {
 	return a.rooms.SendFile(roomID, path, burn, ttlSec)
+}
+
+// SendChatFileBytes writes a pasted file to a scratch path and sends it with
+// SendChatFile. The scratch file is removed when the send finishes.
+func (a *App) SendChatFileBytes(roomID, name, mime, dataBase64 string, burn bool, ttlSec int) (string, error) {
+	raw, err := base64.StdEncoding.DecodeString(dataBase64)
+	if err != nil {
+		return "", err
+	}
+	path, err := chat.WritePasteFile(name, mime, raw)
+	if err != nil {
+		return "", err
+	}
+	id, err := a.rooms.SendFile(roomID, path, burn, ttlSec)
+	if err != nil {
+		chat.RemovePasteFile(path)
+		return "", err
+	}
+	return id, nil
+}
+
+// CaptureDesk returns one JPEG frame of this computer's desktop, base64-encoded.
+// It only runs while this computer is the live remote host, so listening alone
+// does not capture. There is no screen picker.
+func (a *App) CaptureDesk(maxW, maxH int) (string, error) {
+	if a.remote == nil {
+		return "", deskcap.ErrUnavailable
+	}
+	view := a.remote.Current()
+	if view.Role != "host" || view.State != "live" {
+		return "", deskcap.ErrUnavailable
+	}
+	if maxW < 320 {
+		maxW = 320
+	}
+	if maxH < 180 {
+		maxH = 180
+	}
+	if maxW > 1920 {
+		maxW = 1920
+	}
+	if maxH > 1080 {
+		maxH = 1080
+	}
+	raw, err := deskcap.JPEG(maxW, maxH)
+	if err != nil {
+		return "", err
+	}
+	return base64.StdEncoding.EncodeToString(raw), nil
 }
 
 // SendChatVoice sends a port 103 voice note. audioBase64 is standard base64 of the

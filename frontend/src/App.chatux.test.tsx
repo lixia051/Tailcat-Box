@@ -543,6 +543,17 @@ describe("stick to bottom", () => {
     expect(box.value).toBe("hello");
   });
 
+  it("keeps a pasted connection code as text", async () => {
+    const onSendBrowserFile = vi.fn();
+    const user = userEvent.setup();
+    renderChat({ onSendBrowserFile });
+    const box = document.getElementById("chat-composer") as HTMLTextAreaElement;
+    await user.click(box);
+    await user.paste("rc1.example");
+    expect(onSendBrowserFile).not.toHaveBeenCalled();
+    expect(box.value).toBe("rc1.example");
+  });
+
   it("does not steal the scroll position when reading older history", async () => {
     const view = renderChat({ messages: thread });
     const log = document.querySelector(".chat-log") as HTMLElement;
