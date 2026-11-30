@@ -175,13 +175,25 @@ export default function RemotePage({
     };
   }, []);
 
+  const occupiedRef = useRef(occupied);
+  occupiedRef.current = occupied;
+
   useEffect(() => {
     let alive = true;
     listKeys()
       .then((list) => {
-        if (alive) {
-          setKeys(list.filter((item) => !item.Client && item.Source !== "cli"));
+        if (!alive) {
+          return;
         }
+        const usable = list.filter((item) => !item.Client && item.Source !== "cli");
+        setKeys(usable);
+        setKeyName((current) => {
+          if (current) {
+            return current;
+          }
+          const first = usable.find((item) => !occupiedRef.current.has(item.Name));
+          return first?.Name ?? "";
+        });
       })
       .catch(() => undefined);
     return () => {

@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import { LocaleProvider } from "../i18n";
@@ -111,6 +111,31 @@ describe("remote control", () => {
     expect(within(share).queryByRole("combobox", { name: "中继" })).toBeNull();
     expect(within(share).queryByRole("img", { name: "远程控制二维码" })).toBeNull();
     expect((toggle as HTMLInputElement).checked).toBe(false);
+  });
+
+  it("selects the first key for a lasting control code", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("tailcat-locale", "zh-CN");
+    (window as { go?: unknown }).go = {
+      main: {
+        App: {
+          StartChatRoom: () => Promise.resolve({}),
+          SetUILocale: () => Promise.resolve(),
+          ListKeys: async () => [
+            { Name: "beta", Source: "app", Client: false },
+            { Name: "alpha", Source: "app", Client: false },
+          ],
+        },
+      },
+    };
+    renderPage();
+    const share = screen.getByRole("region", { name: "开启远程控制" });
+    await user.click(within(share).getByRole("radio", { name: "长期控制码" }));
+    await waitFor(() => {
+      const select = within(share).getByRole("combobox", { name: "选择密钥" }) as HTMLSelectElement;
+      expect(select.value).toBe("beta");
+    });
+    expect(within(share).queryByRole("alert")).toBeNull();
   });
 
   it("saves the address inside a pasted connection code", async () => {

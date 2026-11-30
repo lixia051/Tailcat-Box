@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -179,11 +180,126 @@ func TestCheckForUpdatePersistsAndErrorClearsBadge(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if failed.UpdateAvailable || failed.Status != update.StatusError || failed.Error != update.ErrNetwork {
-		t.Fatalf("error status: %+v", failed)
+	if !failed.UpdateAvailable || failed.Status != update.StatusDownloaded || failed.Error != "" {
+		t.Fatalf("network error covered the last update: %+v", failed)
 	}
 	if failed.LatestTag != "v0.2.0" {
 		t.Fatalf("lost last tag: %+v", failed)
+	}
+}
+
+func TestUpdateRateLimitCooldown(t *testing.T) {
+	t.Setenv("TAILCAT_ADAPTER", "fake")
+	dir := t.TempDir()
+	t.Setenv("TAILCAT_SETTINGS_DIR", dir)
+	mode := "limit"
+	var hits atomic.Int32
+	reset := time.Now().Add(2 * time.Hour).Unix()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		if mode == "limit" {
+			w.Header().Set("X-RateLimit-Remaining", "0")
+			w.Header().Set("X-RateLimit-Reset", strconv.FormatInt(reset, 10))
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(`{"message":"API rate limit exceeded"}`))
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(fixtureRelease))
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("TAILCAT_UPDATE_URL", srv.URL)
+
+	a := NewApp()
+	prev := sampleUpdate(update.StatusAvailable, "9.9.0")
+	prev.CheckedAt = time.Now().Add(-48 * time.Hour)
+	if err := a.settings.SetUpdateState(prev); err != nil {
+		t.Fatal(err)
+	}
+
+	limited, err := a.CheckForUpdate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hits.Load() != 1 {
+		t.Fatalf("checks=%d", hits.Load())
+	}
+	if !limited.UpdateAvailable || limited.LatestVersion != "9.9.0" || limited.Status != update.StatusAvailable || limited.Error != "" {
+		t.Fatalf("rate limit covered the last update: %+v", limited)
+	}
+	if a.GetClientInfo().LastUpdateCheck == "" {
+		t.Fatal("rate limit should keep the previous check time")
+	}
+	stored := a.settings.UpdateState()
+	if stored.RetryAt.Unix() != reset {
+		t.Fatalf("retry at %v want %d", stored.RetryAt, reset)
+	}
+
+	if _, err := a.CheckForUpdate(); err != nil {
+		t.Fatal(err)
+	}
+	a.maybeRecordDailyUpdateCheck()
+	if hits.Load() != 1 {
+		t.Fatalf("cooldown still requested GitHub, checks=%d", hits.Load())
+	}
+
+	stored.RetryAt = time.Now().Add(-time.Minute)
+	if err := a.settings.SetUpdateState(stored); err != nil {
+		t.Fatal(err)
+	}
+	mode = "ok"
+	a.maybeRecordDailyUpdateCheck()
+	if hits.Load() != 2 {
+		t.Fatalf("expired cooldown checks=%d", hits.Load())
+	}
+	if _, err := a.CheckForUpdate(); err != nil {
+		t.Fatal(err)
+	}
+	if hits.Load() != 3 {
+		t.Fatalf("manual check after cooldown checks=%d", hits.Load())
+	}
+
+	reloaded, err := settings.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reloaded.UpdateState().LatestVersion != "0.1.0" {
+		t.Fatalf("reloaded version=%q", reloaded.UpdateState().LatestVersion)
+	}
+}
+
+func TestUpdateRateLimitWithoutReset(t *testing.T) {
+	t.Setenv("TAILCAT_ADAPTER", "fake")
+	t.Setenv("TAILCAT_SETTINGS_DIR", t.TempDir())
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		w.Header().Set("X-RateLimit-Remaining", "0")
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"message":"API rate limit exceeded"}`))
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("TAILCAT_UPDATE_URL", srv.URL)
+
+	a := NewApp()
+	before := time.Now()
+	status, err := a.CheckForUpdate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status.Status != update.StatusError || status.Error != update.ErrRateLimit || status.UpdateAvailable {
+		t.Fatalf("%+v", status)
+	}
+	retry := a.settings.UpdateState().RetryAt
+	if retry.Before(before.Add(50*time.Minute)) || retry.After(before.Add(70*time.Minute)) {
+		t.Fatalf("fallback cooldown %v", retry)
+	}
+	if _, err := a.CheckForUpdate(); err != nil {
+		t.Fatal(err)
+	}
+	a.maybeRecordDailyUpdateCheck()
+	if hits.Load() != 1 {
+		t.Fatalf("cooldown checks=%d", hits.Load())
 	}
 }
 
