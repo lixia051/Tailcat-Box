@@ -1,9 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { translate } from "../i18n/locale";
+import { mockMediaPlatform } from "../test/mediaPlatform";
 import { localizeChatError, systemText } from "./chatText";
 import { cameraDeniedError, mediaNotFoundError, micDeniedError, screenDeniedError } from "./liveCall";
 
 describe("chat text", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("keeps they're hear meow in zh-CN and translates peer changed", () => {
     const t = (key: Parameters<typeof translate>[1]) => translate("zh-CN", key);
     expect(systemText("hear-meow", "they're hear meow", t)).toBe("they're hear meow");
@@ -11,7 +16,8 @@ describe("chat text", () => {
     expect(localizeChatError("Paste a Tailcat address that starts with tc.", t)).toBe("请粘贴以 tc 开头的 Tailcat 地址。");
   });
 
-  it("points denied microphone, camera, and screen share at Privacy & Security", () => {
+  it("points denied microphone, camera, and screen share at macOS Privacy & Security", () => {
+    mockMediaPlatform("macos");
     const en = (key: Parameters<typeof translate>[1]) => translate("en", key);
     const zh = (key: Parameters<typeof translate>[1]) => translate("zh-CN", key);
 

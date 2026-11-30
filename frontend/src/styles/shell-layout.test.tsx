@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import App from "../App";
 import { LocaleProvider } from "../i18n";
 import { emitUpdateStatus, resetFakeUpdateState, type UpdateStatus } from "../lib/wails";
+import { topLevelStyle } from "../test/topLevelStyle";
 import css from "./glass.css?inline";
 
 afterEach(() => {
@@ -43,10 +44,8 @@ describe("shell scroll", () => {
   });
 
   it("scrolls the new-room lobby instead of clipping it in short windows", () => {
-    const rules = [...css.matchAll(/\.main:has\(\.chat-lobby\),\s*\.main:has\(\.miao-page\)\s*\{[^}]*\}/g)];
-    // Last matching rule wins over the shared overflow: hidden flex block.
-    expect(rules.at(-1)?.[0]).toContain("overflow-y: auto");
-    expect(cssBlock(css, ".chat-lobby")).toContain("flex-shrink: 0");
+    expect(topLevelStyle(css, ".main:has(.chat-lobby)").overflowY).toBe("auto");
+    expect(topLevelStyle(css, ".chat-lobby").flexShrink).toBe("0");
   });
 
   it("nests room rows narrower than the Chat button", async () => {
@@ -416,29 +415,17 @@ describe("shell scroll", () => {
   });
 
   it("keeps the same sidebar DOM and left content gutter for 喵传 and 聊天", async () => {
-    // Optical left column = sidebar + shell gap + .main pad-left + page inner pad-left.
-    // Before: .miao-send/.miao-receive pad 12px made 喵传 content start 12px further right.
     expect(cssBlock(css, ":root")).toContain("--sidebar-w: 260px");
     expect(cssBlock(css, ".shell")).toContain("gap: 14px");
-    expect(css).toMatch(
-      /\.main:has\(\.miao-page\)\s*\{[^}]*padding:\s*16px 18px 14px;/s,
-    );
+    const miaoPane = topLevelStyle(css, ".main:has(.miao-page)");
+    expect(miaoPane.paddingLeft).toBe("18px");
+    expect(topLevelStyle(css, ".main:has(.chat-page)").paddingLeft).toBe(miaoPane.paddingLeft);
     expect(cssBlock(css, ".miao-send")).toContain("overflow: visible");
     expect(cssBlock(css, ".miao-send")).toContain("padding: 0 0 24px");
     expect(cssBlock(css, ".miao-receive")).toContain("overflow: visible");
     expect(cssBlock(css, ".miao-receive")).toContain("padding: 0 0 24px");
     expect(cssBlock(css, ".miao-send")).not.toMatch(/padding:\s*10px\s+12px\s+24px/);
     expect(cssBlock(css, ".miao-receive")).not.toMatch(/padding:\s*10px\s+12px\s+24px/);
-
-    const sidebarW = 260;
-    const shellGap = 14;
-    const mainPadLeft = 18;
-    const miaoInnerPadLeft = 0;
-    const chatPageInnerPadLeft = 0; // chat-log pad is message inset, not page chrome
-    const miaoLeftChrome = sidebarW + shellGap + mainPadLeft + miaoInnerPadLeft;
-    const chatLeftChrome = sidebarW + shellGap + mainPadLeft + chatPageInnerPadLeft;
-    expect(miaoLeftChrome).toBe(chatLeftChrome);
-    expect(miaoLeftChrome).toBe(292);
 
     const user = userEvent.setup();
     localStorage.setItem("tailcat-locale", "zh-CN");

@@ -209,7 +209,9 @@ describe("phase A multi-room lobby", () => {
     expect(screen.getByText("Choose a saved key.")).toBeTruthy();
     expect((await listSessions()).filter((item) => item.Kind === "chat")).toHaveLength(0);
 
-    await user.type(screen.getByLabelText("New key name"), "home");
+    const keyDraft = screen.getByLabelText("New key name");
+    await user.clear(keyDraft);
+    await user.type(keyDraft, "home");
     await user.click(screen.getByRole("button", { name: "Save key" }));
     expect(await screen.findByRole("option", { name: "home" })).toBeTruthy();
     expect((screen.getByLabelText("Saved key") as HTMLSelectElement).value).toBe("home");

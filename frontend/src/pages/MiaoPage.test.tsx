@@ -9,6 +9,7 @@ import { decodeQrFromFile } from "../lib/qrImage";
 import { decodePng } from "../lib/qrMark";
 import { releaseBrowserReceiveHolds, resetBrowserMiao, setBrowserReceiveHold } from "../lib/miaoBrowser";
 import { emitBrowserEvent, listMiaoReceives, startMiaoReceive } from "../lib/wails";
+import { topLevelStyle } from "../test/topLevelStyle";
 import css from "../styles/glass.css?inline";
 import MiaoPage from "./MiaoPage";
 
@@ -559,11 +560,10 @@ describe("Mew Share page", () => {
     const receiveRule = cssBlock(css, ".miao-receive");
     expect(receiveRule).toContain("overflow: visible");
     expect(receiveRule).toContain("padding: 0 0 24px");
-    expect(css).toMatch(/\.main:has\(\.miao-page\)\s*\{[^}]*overflow-x:\s*clip;/s);
-    expect(css).not.toMatch(/\.main:has\(\.miao-page\)\s*\{\s*padding-left:\s*32px;/);
-    expect(css).toMatch(/\.main:has\(\.miao-page\)\s*\{[^}]*padding:\s*16px 18px 14px;/s);
-    // Left chrome before content: 260 + 14 + 18 + miao inner 0 = 292 (was +12 via miao-send).
-    expect(260 + 14 + 18 + 0).toBe(292);
+    const pane = topLevelStyle(css, ".main:has(.miao-page)");
+    expect(pane.overflowX).toBe("clip");
+    expect(pane.overflowY).toBe("auto");
+    expect(pane.padding).toBe("16px 18px 14px");
     const sendBar = cssBlock(css, ".miao-send::-webkit-scrollbar");
     expect(sendBar).toContain("display: none");
     const revealBtn = cssBlock(css, ".miao-reveal-btn");

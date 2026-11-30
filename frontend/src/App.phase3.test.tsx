@@ -6,6 +6,7 @@ import App from "./App";
 import ChatPage, { type ChatMessage } from "./pages/ChatPage";
 import { LocaleProvider } from "./i18n";
 import { opusMIME } from "./lib/voiceCapture";
+import { mockMediaPlatform } from "./test/mediaPlatform";
 
 beforeEach(() => {
   localStorage.setItem("tailcat-locale", "en");
@@ -16,6 +17,7 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 const voice: ChatMessage = {
@@ -129,14 +131,18 @@ describe("phase 3 voice notes", () => {
     expect(document.activeElement).toBe(screen.getByLabelText("Peer"));
   });
 
-  it("shows the denied message when microphone access fails", async () => {
+  it.each([
+    { os: "macos", settings: /System Settings → Privacy & Security → Microphone/ },
+    { os: "windows", settings: /Windows Settings → Privacy & security → Microphone/ },
+  ] as const)("shows the $os settings when microphone access fails", async ({ os, settings }) => {
+    mockMediaPlatform(os);
     renderChat({
       startCapture: vi.fn(async () => {
         throw new Error("Microphone access was denied.");
       }),
     });
     fireEvent.pointerDown(screen.getByRole("button", { name: "Record voice note" }));
-    expect(await screen.findByText(/System Settings → Privacy & Security → Microphone/)).toBeTruthy();
+    expect(await screen.findByText(settings)).toBeTruthy();
   });
 
   it("ignores a short Enter on an empty composer and records after a 100ms hold", async () => {

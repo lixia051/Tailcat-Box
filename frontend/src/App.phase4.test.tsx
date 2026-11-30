@@ -7,6 +7,7 @@ import { LocaleProvider } from "./i18n";
 import { en } from "./i18n/en";
 import { liveMediaError, type SignalMeta } from "./lib/liveCall";
 import ChatPage from "./pages/ChatPage";
+import { mockMediaPlatform } from "./test/mediaPlatform";
 
 class FakePC {
   static instances: FakePC[] = [];
@@ -78,6 +79,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
 });
 
 function renderChat(extra: Partial<ComponentProps<typeof ChatPage>> = {}) {
@@ -188,7 +190,8 @@ describe("phase 4 live media dock", () => {
     expect(en.chatScreenDenied).toContain("System Settings → Privacy & Security → Screen & System Audio Recording");
   });
 
-  it("uses the Chinese call strings", async () => {
+  it("uses the Chinese call strings and Windows microphone guidance", async () => {
+    mockMediaPlatform("windows");
     localStorage.setItem("tailcat-locale", "zh-CN");
     const user = userEvent.setup();
     renderChat({
@@ -204,11 +207,12 @@ describe("phase 4 live media dock", () => {
     expect(panel.contains(screen.getByRole("button", { name: "视频" }))).toBe(true);
     expect(panel.contains(screen.getByRole("button", { name: "共享屏幕" }))).toBe(true);
     await user.click(screen.getByRole("button", { name: "语音" }));
-    expect(await screen.findByText(/系统设置 → 隐私与安全性（System Settings → Privacy & Security）→ 麦克风/)).toBeTruthy();
+    expect(await screen.findByText(/Windows 设置 → 隐私和安全性 → 麦克风/)).toBeTruthy();
     expect(screen.getByLabelText("消息")).toBeTruthy();
   });
 
-  it("shows settings guidance when camera or screen capture is denied", async () => {
+  it("shows macOS settings guidance when camera or screen capture is denied", async () => {
+    mockMediaPlatform("macos");
     const user = userEvent.setup();
     const denied = async () => {
       throw new DOMException("denied", "NotAllowedError");
