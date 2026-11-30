@@ -14,6 +14,8 @@ export function AllowRemote():Promise<void>;
 
 export function CancelMiaoReceive(arg1:string):Promise<void>;
 
+export function CaptureDesk(arg1:number,arg2:number):Promise<string>;
+
 export function CheckForUpdate():Promise<main.UpdateStatus>;
 
 export function ConnectChatPeer(arg1:string,arg2:string):Promise<void>;
@@ -127,6 +129,8 @@ export function SelectDirectory(arg1:string):Promise<string>;
 export function SelectFiles(arg1:string):Promise<Array<string>>;
 
 export function SendChatFile(arg1:string,arg2:string,arg3:boolean,arg4:number):Promise<string>;
+
+export function SendChatFileBytes(arg1:string,arg2:string,arg3:string,arg4:string,arg5:boolean,arg6:number):Promise<string>;
 
 export function SendChatSignal(arg1:string,arg2:string):Promise<void>;
 

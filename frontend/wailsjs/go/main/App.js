@@ -14,6 +14,10 @@ export function CancelMiaoReceive(arg1) {
   return window['go']['main']['App']['CancelMiaoReceive'](arg1);
 }
 
+export function CaptureDesk(arg1, arg2) {
+  return window['go']['main']['App']['CaptureDesk'](arg1, arg2);
+}
+
 export function CheckForUpdate() {
   return window['go']['main']['App']['CheckForUpdate']();
 }
@@ -240,6 +244,10 @@ export function SelectFiles(arg1) {
 
 export function SendChatFile(arg1, arg2, arg3, arg4) {
   return window['go']['main']['App']['SendChatFile'](arg1, arg2, arg3, arg4);
+}
+
+export function SendChatFileBytes(arg1, arg2, arg3, arg4, arg5, arg6) {
+  return window['go']['main']['App']['SendChatFileBytes'](arg1, arg2, arg3, arg4, arg5, arg6);
 }
 
 export function SendChatSignal(arg1, arg2) {

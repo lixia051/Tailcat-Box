@@ -28,7 +28,9 @@ import {
   ResendChatFile as bindResendChatFile,
   RestartChatRoom as bindRestartChatRoom,
   SaveChatFile as bindSaveChatFile,
+  CaptureDesk as bindCaptureDesk,
   SendChatFile as bindSendChatFile,
+  SendChatFileBytes as bindSendChatFileBytes,
   SendChatSignal as bindSendChatSignal,
   RecordChatCall as bindRecordChatCall,
   SendChatText as bindSendChatText,
@@ -177,7 +179,7 @@ export const UPDATE_EVENT = "tailcat:update";
 export const UPDATE_PROGRESS_EVENT = "tailcat:update-progress";
 
 type GoWindow = Window & {
-  go?: { main?: { App?: { StartChatRoom?: unknown } } };
+  go?: { main?: { App?: { StartChatRoom?: unknown; CaptureDesk?: (maxW: number, maxH: number) => Promise<string> } } };
   runtime?: unknown;
 };
 
@@ -818,13 +820,21 @@ export async function sendChatFile(roomID: string, path: string, burn = false, t
   throw new Error("file picker requires a running window");
 }
 
+export async function captureDesk(maxW: number, maxH: number): Promise<string> {
+  if (!hasWailsBindings() || typeof goWindow().go?.main?.App?.CaptureDesk !== "function") {
+    throw new Error("Screen sharing is unavailable on this system.");
+  }
+  return (await bindCaptureDesk(maxW, maxH)) ?? "";
+}
+
 export async function sendChatFileBytes(roomID: string, file: File, burn = false, ttlSec = 0): Promise<string> {
   const bytes = new Uint8Array(await file.arrayBuffer());
-  return requireRoom(roomID).hub.sendFile(
-    { name: file.name, mime: file.type || "application/octet-stream", bytes },
-    burn,
-    ttlSec,
-  );
+  if (hasWailsBindings()) {
+    const name = file.name || "clipboard";
+    const mime = file.type || "application/octet-stream";
+    return (await bindSendChatFileBytes(roomID, name, mime, bytesToBase64(bytes), burn, ttlSec)) ?? "";
+  }
+  return requireRoom(roomID).hub.sendFile({ name: file.name, mime: file.type || "application/octet-stream", bytes }, burn, ttlSec);
 }
 
 export async function discardChatMessage(roomID: string, id: string): Promise<void> {
