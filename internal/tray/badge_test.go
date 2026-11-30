@@ -57,12 +57,26 @@ func TestBadgeICOKeepsEverySize(t *testing.T) {
 func icoImage(t *testing.T, data []byte, index int) []byte {
 	t.Helper()
 	off := 6 + index*16
+	if off+16 > len(data) {
+		t.Fatalf("missing ico entry %d", index)
+	}
 	size := int(data[off+8]) | int(data[off+9])<<8 | int(data[off+10])<<16 | int(data[off+11])<<24
 	start := int(data[off+12]) | int(data[off+13])<<8 | int(data[off+14])<<16 | int(data[off+15])<<24
 	if start < 0 || size <= 0 || start+size > len(data) {
 		t.Fatalf("bad ico entry %d", index)
 	}
 	return data[start : start+size]
+}
+
+func scoopFramePNG(t *testing.T, data []byte) []byte {
+	t.Helper()
+	if icoTrayIcon() {
+		if !isICO(data) {
+			t.Fatal("Windows tray frame must be an ICO")
+		}
+		return icoImage(t, data, 0)
+	}
+	return data
 }
 
 func redPixels(t *testing.T, data []byte) int {
@@ -90,7 +104,8 @@ func TestScoopFramesComeFromPackagedGIF(t *testing.T) {
 		t.Fatalf("scoop frames = %d, want the packaged gif", len(frames))
 	}
 	var opaque, clear int
-	img, err := png.Decode(bytes.NewReader(frames[0].plain))
+	first := scoopFramePNG(t, frames[0].plain)
+	img, err := png.Decode(bytes.NewReader(first))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,17 +129,17 @@ func TestScoopFramesComeFromPackagedGIF(t *testing.T) {
 	if frames[0].delay < 10*1e6 { // 10ms, time.Duration
 		t.Fatalf("delay %s", frames[0].delay)
 	}
-	second, err := png.Decode(bytes.NewReader(frames[len(frames)/2].plain))
+	second, err := png.Decode(bytes.NewReader(scoopFramePNG(t, frames[len(frames)/2].plain)))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if sameImage(img, second) {
 		t.Fatal("scoop frames do not move")
 	}
-	if redPixels(t, frames[0].plain) != 0 {
+	if redPixels(t, first) != 0 {
 		t.Fatal("plain scoop frame already has the unread mark")
 	}
-	if redPixels(t, frames[0].marked) == 0 {
+	if redPixels(t, scoopFramePNG(t, frames[0].marked)) == 0 {
 		t.Fatal("marked scoop frame has no red mark")
 	}
 }

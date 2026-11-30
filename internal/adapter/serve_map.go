@@ -5,7 +5,6 @@ import (
 	"io/fs"
 	"net"
 	"os"
-	"runtime"
 	"strconv"
 	"strings"
 )
@@ -54,8 +53,6 @@ func prepareServeMappings(mappings []PortMapping) (map[uint16]PortMapping, *Port
 
 // checkServeSocket reports an error when path is set but is not an
 // existing Unix-domain socket. An empty path is not a socket target.
-// On Windows, Go may not report AF_UNIX sockets as ModeSocket, so only
-// existence is checked.
 func checkServeSocket(path string) error {
 	path = strings.TrimSpace(path)
 	if path == "" {
@@ -65,7 +62,7 @@ func checkServeSocket(path string) error {
 	if err != nil {
 		return err
 	}
-	if runtime.GOOS != "windows" && fi.Mode().Type() != fs.ModeSocket {
+	if fi.Mode().Type() != fs.ModeSocket {
 		return fmt.Errorf("%s is not a Unix socket", path)
 	}
 	return nil

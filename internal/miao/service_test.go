@@ -966,12 +966,12 @@ func TestByRefShareServesOriginalAndNoticesMoves(t *testing.T) {
 	if len(entries) != 1 || entries[0].Name() != "share.json" {
 		t.Fatalf("share dir=%v", names(entries))
 	}
-	state, err := os.ReadFile(filepath.Join(shareDir, "share.json"))
+	state, err := loadShareRecord(shareDir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(state), `"byRef": true`) || !strings.Contains(string(state), src) {
-		t.Fatalf("state=%s", state)
+	if !state.ByRef || len(state.Files) != 1 || state.Files[0].OriginPath != src {
+		t.Fatalf("byRef=%t files=%+v, want one reference to %q", state.ByRef, state.Files, src)
 	}
 
 	dest := t.TempDir()
